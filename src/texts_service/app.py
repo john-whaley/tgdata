@@ -1,0 +1,240 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+
+from .db import Database, DEFAULT_LIBRARY_ID
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+class TextUpload(BaseModel):
+    texts: list[str] = Field(default_factory=list)
+    mode: str = "upsert"
+
+
+class LeaseRequest(BaseModel):
+    count: int = Field(gt=0)
+    client_id: str | None = None
+    task_id: str | None = None
+
+
+@lru_cache(maxsize=1)
+def settings() -> dict[str, str]:
+    return {
+        "admin_token": os.getenv("ADMIN_TOKEN", "change-me-long-random-token"),
+        "database_path": os.getenv("DATABASE_PATH", "data/texts.sqlite3"),
+        "app_name": os.getenv("APP_NAME", "Texts Service"),
+    }
+
+
+@lru_cache(maxsize=1)
+def database() -> Database:
+    db = Database(settings()["database_path"])
+    db.migrate()
+    return db
+
+
+app = FastAPI(title="Texts Service", version="1.0.0")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+
+
+def verify_api_token(authorization: Annotated[str | None, Header()] = None) -> None:
+    expected = settings()["admin_token"]
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
+    token = authorization.removeprefix("Bearer ").strip()
+    if token != expected:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid token")
+
+
+def token_from_request(request: Request) -> str | None:
+    token = request.cookies.get("admin_token")
+    if token:
+        return token
+    return request.query_params.get("token")
+
+
+def require_admin_page(request: Request) -> None:
+    if token_from_request(request) != settings()["admin_token"]:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
+
+
+def page_context(request: Request, **extra: Any) -> dict[str, Any]:
+    data = {
+        "request": request,
+        "app_name": settings()["app_name"],
+        "token": token_from_request(request) or "",
+    }
+    data.update(extra)
+    return data
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    database()
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse("login.html", page_context(request, error=""))
+
+
+@app.post("/login")
+def login(token: Annotated[str, Form()]) -> RedirectResponse:
+    if token != settings()["admin_token"]:
+        response = RedirectResponse("/login?error=1", status_code=303)
+        return response
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie("admin_token", token, httponly=True, samesite="lax")
+    return response
+
+
+@app.post("/logout")
+def logout() -> RedirectResponse:
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie("admin_token")
+    return response
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request) -> HTMLResponse:
+    require_admin_page(request)
+    db = database()
+    return templates.TemplateResponse(
+        "dashboard.html",
+        page_context(
+            request,
+            libraries=db.list_libraries(),
+            leases=db.recent_leases(20),
+            database_path=settings()["database_path"],
+        ),
+    )
+
+
+@app.get("/libraries/{library_id}", response_class=HTMLResponse)
+def library_detail(
+    request: Request,
+    library_id: str,
+    q: str = "",
+    limit: int = 200,
+    offset: int = 0,
+) -> HTMLResponse:
+    require_admin_page(request)
+    db = database()
+    library = db.get_library(library_id)
+    if not library:
+        raise HTTPException(status_code=404, detail="Library not found")
+    return templates.TemplateResponse(
+        "library.html",
+        page_context(
+            request,
+            library=library,
+            items=db.list_items(library_id, q=q, limit=limit, offset=offset),
+            q=q,
+            limit=limit,
+            offset=offset,
+        ),
+    )
+
+
+@app.post("/libraries/{library_id}/upload")
+def upload_from_form(
+    request: Request,
+    library_id: str,
+    texts_blob: Annotated[str, Form()],
+    mode: Annotated[str, Form()] = "upsert",
+) -> RedirectResponse:
+    require_admin_page(request)
+    texts = [line.strip() for line in texts_blob.splitlines() if line.strip()]
+    db = database()
+    if mode == "replace":
+        db.replace_texts(library_id, texts)
+    else:
+        db.upsert_texts(library_id, texts)
+    return RedirectResponse(f"/libraries/{library_id}", status_code=303)
+
+
+@app.post("/libraries/{library_id}/lease-form")
+def lease_from_form(
+    request: Request,
+    library_id: str,
+    count: Annotated[int, Form()],
+) -> RedirectResponse:
+    require_admin_page(request)
+    database().lease_texts(library_id, count, client_id="web", task_id="manual")
+    return RedirectResponse(f"/libraries/{library_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/enable")
+def enable_item(request: Request, item_id: int, library_id: Annotated[str, Form()]) -> RedirectResponse:
+    require_admin_page(request)
+    database().set_item_enabled(item_id, True)
+    return RedirectResponse(f"/libraries/{library_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/disable")
+def disable_item(request: Request, item_id: int, library_id: Annotated[str, Form()]) -> RedirectResponse:
+    require_admin_page(request)
+    database().set_item_enabled(item_id, False)
+    return RedirectResponse(f"/libraries/{library_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/delete")
+def delete_item(request: Request, item_id: int, library_id: Annotated[str, Form()]) -> RedirectResponse:
+    require_admin_page(request)
+    database().delete_item(item_id)
+    return RedirectResponse(f"/libraries/{library_id}", status_code=303)
+
+
+@app.get("/api/libraries", dependencies=[Depends(verify_api_token)])
+def api_libraries() -> dict[str, Any]:
+    return {"libraries": database().list_libraries()}
+
+
+@app.get("/api/libraries/{library_id}/items", dependencies=[Depends(verify_api_token)])
+def api_items(library_id: str, q: str = "", limit: int = 200, offset: int = 0) -> dict[str, Any]:
+    db = database()
+    return {
+        "library": db.get_library(library_id),
+        "items": db.list_items(library_id, q=q, limit=limit, offset=offset),
+    }
+
+
+@app.post("/api/libraries/{library_id}/items", dependencies=[Depends(verify_api_token)])
+def api_upload(library_id: str, payload: TextUpload) -> dict[str, Any]:
+    texts = [str(item) for item in payload.texts]
+    if not texts:
+        raise HTTPException(status_code=400, detail="texts must not be empty")
+    if payload.mode == "replace":
+        result = database().replace_texts(library_id, texts)
+    elif payload.mode in {"upsert", "append"}:
+        result = database().upsert_texts(library_id, texts)
+    else:
+        raise HTTPException(status_code=400, detail="mode must be upsert/append/replace")
+    return {"library_id": library_id or DEFAULT_LIBRARY_ID, **result}
+
+
+@app.post("/api/libraries/{library_id}/lease", dependencies=[Depends(verify_api_token)])
+def api_lease(library_id: str, payload: LeaseRequest) -> dict[str, Any]:
+    try:
+        return database().lease_texts(
+            library_id,
+            payload.count,
+            client_id=payload.client_id,
+            task_id=payload.task_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

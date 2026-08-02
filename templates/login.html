@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }} 登录</title>
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="login-page">
+  <main class="login-panel">
+    <h1>{{ app_name }}</h1>
+    <form method="post" action="/login">
+      <label>管理密钥</label>
+      <input name="token" type="password" autofocus required>
+      <button type="submit">登录</button>
+    </form>
+  </main>
+</body>
+</html>

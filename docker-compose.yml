@@ -1,0 +1,14 @@
+services:
+  texts-service:
+    build: .
+    container_name: texts-service
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /app/data/texts.sqlite3
+    volumes:
+      - ./data:/app/data
+    ports:
+      # 建议只暴露给本机，再用 Nginx/Caddy 反代到域名。
+      - "127.0.0.1:8080:8080"

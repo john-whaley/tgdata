@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block content %}
+<section class="section-head">
+  <div>
+    <h1>文本库</h1>
+    <p>数据库：{{ database_path }}</p>
+  </div>
+</section>
+
+<div class="grid cards">
+  {% for library in libraries %}
+  <a class="card" href="/libraries/{{ library.id }}">
+    <strong>{{ library.name }}</strong>
+    <span>{{ library.id }}</span>
+    <small>总数 {{ library.total or 0 }}，启用 {{ library.enabled_count or 0 }}</small>
+  </a>
+  {% endfor %}
+</div>
+
+<section class="panel">
+  <h2>最近抽取</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>库</th><th>客户端</th><th>任务</th><th>请求</th><th>返回</th><th>重复</th><th>时间</th></tr>
+    </thead>
+    <tbody>
+      {% for lease in leases %}
+      <tr>
+        <td>{{ lease.id }}</td>
+        <td>{{ lease.library_id }}</td>
+        <td>{{ lease.client_id or "-" }}</td>
+        <td>{{ lease.task_id or "-" }}</td>
+        <td>{{ lease.requested_count }}</td>
+        <td>{{ lease.returned_count }}</td>
+        <td>{{ "是" if lease.repeated else "否" }}</td>
+        <td>{{ lease.created_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
