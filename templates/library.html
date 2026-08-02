@@ -1,18 +1,39 @@
 {% extends "layout.html" %}
 {% block content %}
-<section class="section-head">
+<section class="page-head">
   <div>
+    <p class="eyebrow">Library</p>
     <h1>{{ library.name }}</h1>
     <p>{{ library.id }} · 总数 {{ library.total or 0 }} · 启用 {{ library.enabled_count or 0 }}</p>
   </div>
-  <a class="button" href="/">返回</a>
+  <a class="button secondary" href="/">返回总览</a>
 </section>
 
-<section class="split">
-  <form class="panel" method="post" action="/libraries/{{ library.id }}/upload">
-    <h2>批量上传</h2>
-    <textarea name="texts_blob" rows="10" placeholder="每行一条 text" required></textarea>
-    <div class="row">
+<section class="stats-grid compact">
+  <div class="stat-card">
+    <span>总文本</span>
+    <strong>{{ library.total or 0 }}</strong>
+  </div>
+  <div class="stat-card">
+    <span>启用</span>
+    <strong>{{ library.enabled_count or 0 }}</strong>
+  </div>
+  <div class="stat-card">
+    <span>禁用</span>
+    <strong>{{ (library.total or 0) - (library.enabled_count or 0) }}</strong>
+  </div>
+</section>
+
+<section class="tool-grid">
+  <form class="tool-panel" method="post" action="/libraries/{{ library.id }}/upload">
+    <div class="section-title tight">
+      <div>
+        <h2>批量上传</h2>
+        <p>每行一条 text，上传时自动去重。</p>
+      </div>
+    </div>
+    <textarea name="texts_blob" rows="9" placeholder="每行一条 text" required></textarea>
+    <div class="form-row">
       <select name="mode">
         <option value="upsert">去重追加</option>
         <option value="replace">覆盖整个库</option>
@@ -21,45 +42,57 @@
     </div>
   </form>
 
-  <form class="panel" method="post" action="/libraries/{{ library.id }}/lease-form">
-    <h2>测试抽取</h2>
-    <label>数量</label>
+  <form class="tool-panel" method="post" action="/libraries/{{ library.id }}/lease-form">
+    <div class="section-title tight">
+      <div>
+        <h2>测试抽取</h2>
+        <p>会真实增加 used_count。</p>
+      </div>
+    </div>
+    <label>抽取数量</label>
     <input name="count" type="number" min="1" value="10" required>
-    <button type="submit">抽取并计数</button>
+    <button type="submit" class="full">抽取并计数</button>
   </form>
 </section>
 
-<section class="panel">
-  <div class="table-head">
-    <h2>文本</h2>
+<section class="section-block">
+  <div class="section-title">
+    <div>
+      <h2>文本列表</h2>
+      <p>默认按使用次数低到高排序。</p>
+    </div>
     <form class="search" method="get">
       <input name="q" value="{{ q }}" placeholder="搜索 text">
-      <button type="submit">搜索</button>
+      <button class="secondary" type="submit">搜索</button>
     </form>
   </div>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>Text</th><th>次数</th><th>状态</th><th>最后使用</th><th>操作</th></tr>
-    </thead>
-    <tbody>
-      {% for item in items %}
-      <tr>
-        <td>{{ item.id }}</td>
-        <td class="text-cell">{{ item.text }}</td>
-        <td>{{ item.used_count }}</td>
-        <td>{{ "启用" if item.enabled else "禁用" }}</td>
-        <td>{{ item.last_used_at or "-" }}</td>
-        <td class="actions">
-          {% if item.enabled %}
-          <form method="post" action="/items/{{ item.id }}/disable"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="ghost" type="submit">禁用</button></form>
-          {% else %}
-          <form method="post" action="/items/{{ item.id }}/enable"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="ghost" type="submit">启用</button></form>
-          {% endif %}
-          <form method="post" action="/items/{{ item.id }}/delete"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="danger" type="submit">删除</button></form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Text</th><th>次数</th><th>状态</th><th>最后使用</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.id }}</td>
+          <td class="text-cell">{{ item.text }}</td>
+          <td><strong>{{ item.used_count }}</strong></td>
+          <td><span class="pill {{ 'ok' if item.enabled else 'muted' }}">{{ "启用" if item.enabled else "禁用" }}</span></td>
+          <td>{{ item.last_used_at or "-" }}</td>
+          <td>
+            <div class="actions">
+              {% if item.enabled %}
+              <form method="post" action="/items/{{ item.id }}/disable"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="ghost" type="submit">禁用</button></form>
+              {% else %}
+              <form method="post" action="/items/{{ item.id }}/enable"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="ghost" type="submit">启用</button></form>
+              {% endif %}
+              <form method="post" action="/items/{{ item.id }}/delete"><input type="hidden" name="library_id" value="{{ library.id }}"><button class="danger" type="submit">删除</button></form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}

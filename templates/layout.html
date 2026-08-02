@@ -7,13 +7,20 @@
   <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/">{{ app_name }}</a>
-    <form method="post" action="/logout">
-      <button class="ghost" type="submit">退出</button>
+  <aside class="sidebar">
+    <a class="brand" href="/">
+      <span class="brand-mark">T</span>
+      <span>{{ app_name }}</span>
+    </a>
+    <nav class="nav">
+      <a href="/">文本库</a>
+    </nav>
+    <form method="post" action="/logout" class="sidebar-footer">
+      <button class="ghost full" type="submit">退出登录</button>
     </form>
-  </header>
-  <main class="shell">
+  </aside>
+
+  <main class="content">
     {% block content %}{% endblock %}
   </main>
 </body>

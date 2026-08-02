@@ -1,42 +1,83 @@
 {% extends "layout.html" %}
 {% block content %}
-<section class="section-head">
+<section class="hero">
   <div>
-    <h1>文本库</h1>
-    <p>数据库：{{ database_path }}</p>
+    <p class="eyebrow">Central Text Pool</p>
+    <h1>文本库控制台</h1>
+    <p>统一管理多个 VPS 共用的发言文本，抽取时优先使用次数更低的条目。</p>
+  </div>
+  <div class="hero-meta">
+    <span>SQLite</span>
+    <strong>{{ database_path }}</strong>
   </div>
 </section>
 
-<div class="grid cards">
-  {% for library in libraries %}
-  <a class="card" href="/libraries/{{ library.id }}">
-    <strong>{{ library.name }}</strong>
-    <span>{{ library.id }}</span>
-    <small>总数 {{ library.total or 0 }}，启用 {{ library.enabled_count or 0 }}</small>
-  </a>
-  {% endfor %}
-</div>
+<section class="stats-grid">
+  <div class="stat-card">
+    <span>文本库</span>
+    <strong>{{ libraries|length }}</strong>
+  </div>
+  <div class="stat-card">
+    <span>总文本</span>
+    <strong>{{ libraries | sum(attribute='total') }}</strong>
+  </div>
+  <div class="stat-card">
+    <span>启用文本</span>
+    <strong>{{ libraries | sum(attribute='enabled_count') }}</strong>
+  </div>
+</section>
 
-<section class="panel">
-  <h2>最近抽取</h2>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>库</th><th>客户端</th><th>任务</th><th>请求</th><th>返回</th><th>重复</th><th>时间</th></tr>
-    </thead>
-    <tbody>
-      {% for lease in leases %}
-      <tr>
-        <td>{{ lease.id }}</td>
-        <td>{{ lease.library_id }}</td>
-        <td>{{ lease.client_id or "-" }}</td>
-        <td>{{ lease.task_id or "-" }}</td>
-        <td>{{ lease.requested_count }}</td>
-        <td>{{ lease.returned_count }}</td>
-        <td>{{ "是" if lease.repeated else "否" }}</td>
-        <td>{{ lease.created_at }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<section class="section-block">
+  <div class="section-title">
+    <div>
+      <h2>文本库</h2>
+      <p>点击进入后可以上传、搜索、禁用和测试抽取。</p>
+    </div>
+  </div>
+  <div class="library-grid">
+    {% for library in libraries %}
+    <a class="library-card" href="/libraries/{{ library.id }}">
+      <div class="library-icon">{{ library.id[:1] | upper }}</div>
+      <div>
+        <strong>{{ library.name }}</strong>
+        <span>{{ library.id }}</span>
+      </div>
+      <div class="library-counts">
+        <b>{{ library.enabled_count or 0 }}</b>
+        <small>/ {{ library.total or 0 }}</small>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section-block">
+  <div class="section-title">
+    <div>
+      <h2>最近抽取</h2>
+      <p>这里记录各个客户端最近通过 lease API 获取 texts 的情况。</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>库</th><th>客户端</th><th>任务</th><th>请求</th><th>返回</th><th>重复</th><th>时间</th></tr>
+      </thead>
+      <tbody>
+        {% for lease in leases %}
+        <tr>
+          <td>{{ lease.id }}</td>
+          <td>{{ lease.library_id }}</td>
+          <td>{{ lease.client_id or "-" }}</td>
+          <td>{{ lease.task_id or "-" }}</td>
+          <td>{{ lease.requested_count }}</td>
+          <td>{{ lease.returned_count }}</td>
+          <td><span class="pill {{ 'warn' if lease.repeated else 'ok' }}">{{ "是" if lease.repeated else "否" }}</span></td>
+          <td>{{ lease.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}

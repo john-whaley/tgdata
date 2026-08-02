@@ -15,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class TextUpload(BaseModel):
+    library_id: str | None = None
     texts: list[str] = Field(default_factory=list)
     mode: str = "upsert"
 
@@ -225,6 +226,12 @@ def api_upload(library_id: str, payload: TextUpload) -> dict[str, Any]:
     else:
         raise HTTPException(status_code=400, detail="mode must be upsert/append/replace")
     return {"library_id": library_id or DEFAULT_LIBRARY_ID, **result}
+
+
+@app.post("/api/items", dependencies=[Depends(verify_api_token)])
+def api_upload_with_body(payload: TextUpload) -> dict[str, Any]:
+    library_id = payload.library_id or DEFAULT_LIBRARY_ID
+    return api_upload(library_id, payload)
 
 
 @app.post("/api/libraries/{library_id}/lease", dependencies=[Depends(verify_api_token)])

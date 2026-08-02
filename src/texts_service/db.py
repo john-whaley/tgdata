@@ -126,7 +126,7 @@ class Database:
             """
             SELECT l.id, l.name, l.created_at, l.updated_at,
                    COUNT(i.id) AS total,
-                   SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_count
+                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count
             FROM text_libraries l
             LEFT JOIN text_items i ON i.library_id = l.id
             GROUP BY l.id
@@ -140,7 +140,7 @@ class Database:
             """
             SELECT l.id, l.name, l.created_at, l.updated_at,
                    COUNT(i.id) AS total,
-                   SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_count
+                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count
             FROM text_libraries l
             LEFT JOIN text_items i ON i.library_id = l.id
             WHERE l.id = ?
