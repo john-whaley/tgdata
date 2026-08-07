@@ -1,9 +1,11 @@
 {% extends "layout.html" %}
 {% block content %}
+{% set reverse_direction = 'desc' if direction == 'asc' else 'asc' %}
 <section class="page-head">
   <div>
     <p class="eyebrow">Library</p>
     <h1>{{ library.name }}</h1>
+    <p>使用次数 {{ library.usage_count or 0 }}</p>
     <p>{{ library.id }} · 总数 {{ library.total or 0 }} · 启用 {{ library.enabled_count or 0 }}</p>
   </div>
   <a class="button secondary" href="/">返回总览</a>
@@ -21,6 +23,10 @@
   <div class="stat-card">
     <span>禁用</span>
     <strong>{{ (library.total or 0) - (library.enabled_count or 0) }}</strong>
+  </div>
+  <div class="stat-card">
+    <span>使用次数</span>
+    <strong>{{ library.usage_count or 0 }}</strong>
   </div>
 </section>
 
@@ -62,6 +68,8 @@
       <p>默认按使用次数低到高排序。</p>
     </div>
     <form class="search" method="get">
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <input type="hidden" name="direction" value="{{ direction }}">
       <input name="q" value="{{ q }}" placeholder="搜索 text">
       <button class="secondary" type="submit">搜索</button>
     </form>
@@ -69,7 +77,14 @@
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>ID</th><th>Text</th><th>次数</th><th>状态</th><th>最后使用</th><th>操作</th></tr>
+        <tr>
+          <th>ID</th>
+          <th>Text</th>
+          <th><a class="sort-link {{ 'active' if sort == 'used_count' else '' }}" href="?q={{ q }}&page=1&sort=used_count&direction={{ reverse_direction if sort == 'used_count' else 'asc' }}">次数 {{ 'v' if sort == 'used_count' and direction == 'desc' else '^' if sort == 'used_count' else '' }}</a></th>
+          <th><a class="sort-link {{ 'active' if sort == 'enabled' else '' }}" href="?q={{ q }}&page=1&sort=enabled&direction={{ reverse_direction if sort == 'enabled' else 'desc' }}">状态 {{ 'v' if sort == 'enabled' and direction == 'desc' else '^' if sort == 'enabled' else '' }}</a></th>
+          <th><a class="sort-link {{ 'active' if sort == 'last_used_at' else '' }}" href="?q={{ q }}&page=1&sort=last_used_at&direction={{ reverse_direction if sort == 'last_used_at' else 'desc' }}">最后使用 {{ 'v' if sort == 'last_used_at' and direction == 'desc' else '^' if sort == 'last_used_at' else '' }}</a></th>
+          <th>操作</th>
+        </tr>
       </thead>
       <tbody>
         {% for item in items %}
@@ -94,5 +109,18 @@
       </tbody>
     </table>
   </div>
+  <div class="pagination">
+    <a class="button secondary {{ 'disabled' if page <= 1 else '' }}" href="?q={{ q }}&page={{ page - 1 if page > 1 else 1 }}&sort={{ sort }}&direction={{ direction }}">上一页</a>
+    <span>第 {{ page }} / {{ total_pages }} 页</span>
+    <form class="page-jump" method="get">
+      <input type="hidden" name="q" value="{{ q }}">
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <input type="hidden" name="direction" value="{{ direction }}">
+      <input name="page" type="number" min="1" max="{{ total_pages }}" value="{{ page }}">
+      <button class="secondary" type="submit">跳转</button>
+    </form>
+    <a class="button secondary {{ 'disabled' if page >= total_pages else '' }}" href="?q={{ q }}&page={{ page + 1 if page < total_pages else total_pages }}&sort={{ sort }}&direction={{ direction }}">下一页</a>
+  </div>
 </section>
+
 {% endblock %}

@@ -1,4 +1,5 @@
 import os
+import math
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
@@ -130,22 +131,42 @@ def library_detail(
     request: Request,
     library_id: str,
     q: str = "",
-    limit: int = 200,
-    offset: int = 0,
+    page: int = 1,
+    sort: str = "used_count",
+    direction: str = "asc",
 ) -> HTMLResponse:
     require_admin_page(request)
     db = database()
     library = db.get_library(library_id)
     if not library:
         raise HTTPException(status_code=404, detail="Library not found")
+    page_size = 30
+    item_count = db.count_list_items(library_id, q=q)
+    total_pages = max(math.ceil(item_count / page_size), 1)
+    page = min(max(int(page), 1), total_pages)
+    sort = sort if sort in {"used_count", "enabled", "last_used_at"} else "used_count"
+    direction = "desc" if direction == "desc" else "asc"
+    offset = (page - 1) * page_size
     return templates.TemplateResponse(
         "library.html",
         page_context(
             request,
             library=library,
-            items=db.list_items(library_id, q=q, limit=limit, offset=offset),
+            items=db.list_items(
+                library_id,
+                q=q,
+                limit=page_size,
+                offset=offset,
+                sort=sort,
+                direction=direction,
+            ),
             q=q,
-            limit=limit,
+            page=page,
+            page_size=page_size,
+            total_pages=total_pages,
+            item_count=item_count,
+            sort=sort,
+            direction=direction,
             offset=offset,
         ),
     )

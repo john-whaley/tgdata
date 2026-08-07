@@ -126,7 +126,8 @@ class Database:
             """
             SELECT l.id, l.name, l.created_at, l.updated_at,
                    COUNT(i.id) AS total,
-                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count
+                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count,
+                   COALESCE(SUM(i.used_count), 0) AS usage_count
             FROM text_libraries l
             LEFT JOIN text_items i ON i.library_id = l.id
             GROUP BY l.id
@@ -140,7 +141,8 @@ class Database:
             """
             SELECT l.id, l.name, l.created_at, l.updated_at,
                    COUNT(i.id) AS total,
-                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count
+                   COALESCE(SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count,
+                   COALESCE(SUM(i.used_count), 0) AS usage_count
             FROM text_libraries l
             LEFT JOIN text_items i ON i.library_id = l.id
             WHERE l.id = ?
@@ -199,10 +201,19 @@ class Database:
             )
         return {"received": len(texts), "normalized": len(normalized), "inserted": len(normalized), "duplicated": 0, "total": len(normalized)}
 
-    def list_items(self, library_id: str, q: str = "", limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+    def list_items(
+        self,
+        library_id: str,
+        q: str = "",
+        limit: int = 200,
+        offset: int = 0,
+        sort: str = "used_count",
+        direction: str = "asc",
+    ) -> list[dict[str, Any]]:
         library_id = clean_library_id(library_id)
         limit = min(max(int(limit), 1), 1000)
         offset = max(int(offset), 0)
+        order_by = item_order_by(sort, direction)
         params: list[Any] = [library_id]
         where = "library_id = ?"
         if q.strip():
@@ -214,7 +225,7 @@ class Database:
             SELECT id, library_id, text, used_count, enabled, created_at, updated_at, last_used_at
             FROM text_items
             WHERE {where}
-            ORDER BY used_count ASC, id DESC
+            ORDER BY {order_by}
             LIMIT ? OFFSET ?
             """,
             params,
@@ -228,6 +239,16 @@ class Database:
         if enabled_only:
             sql += " AND enabled = 1"
         row = self.conn.execute(sql, params).fetchone()
+        return int(row["n"])
+
+    def count_list_items(self, library_id: str, q: str = "") -> int:
+        library_id = clean_library_id(library_id)
+        params: list[Any] = [library_id]
+        where = "library_id = ?"
+        if q.strip():
+            where += " AND text LIKE ?"
+            params.append(f"%{q.strip()}%")
+        row = self.conn.execute(f"SELECT COUNT(*) AS n FROM text_items WHERE {where}", params).fetchone()
         return int(row["n"])
 
     def set_item_enabled(self, item_id: int, enabled: bool) -> None:
@@ -334,6 +355,19 @@ def unique_texts(texts: list[str]) -> list[str]:
         seen.add(text)
         result.append(text)
     return result
+
+
+def item_order_by(sort: str, direction: str) -> str:
+    columns = {
+        "used_count": "used_count",
+        "enabled": "enabled",
+        "last_used_at": "last_used_at",
+    }
+    column = columns.get(sort, "used_count")
+    sql_direction = "DESC" if direction == "desc" else "ASC"
+    if column == "last_used_at":
+        return f"last_used_at IS NULL ASC, last_used_at {sql_direction}, id DESC"
+    return f"{column} {sql_direction}, id DESC"
 
 
 def select_low_usage(pool: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
