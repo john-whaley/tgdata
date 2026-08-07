@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% block content %}
+{% set lease_reverse_direction = 'desc' if lease_direction == 'asc' else 'asc' %}
 <section class="hero">
   <div>
     <p class="eyebrow">Central Text Pool</p>
@@ -61,7 +62,16 @@
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>ID</th><th>库</th><th>客户端</th><th>任务</th><th>请求</th><th>返回</th><th>重复</th><th>时间</th></tr>
+        <tr>
+          <th>ID</th>
+          <th>库</th>
+          <th>客户端</th>
+          <th>任务</th>
+          <th><a class="sort-link {{ 'active' if lease_sort == 'requested_count' else '' }}" href="?lease_page=1&lease_sort=requested_count&lease_direction={{ lease_reverse_direction if lease_sort == 'requested_count' else 'desc' }}">请求 {{ 'v' if lease_sort == 'requested_count' and lease_direction == 'desc' else '^' if lease_sort == 'requested_count' else '' }}</a></th>
+          <th><a class="sort-link {{ 'active' if lease_sort == 'returned_count' else '' }}" href="?lease_page=1&lease_sort=returned_count&lease_direction={{ lease_reverse_direction if lease_sort == 'returned_count' else 'desc' }}">返回 {{ 'v' if lease_sort == 'returned_count' and lease_direction == 'desc' else '^' if lease_sort == 'returned_count' else '' }}</a></th>
+          <th><a class="sort-link {{ 'active' if lease_sort == 'repeated' else '' }}" href="?lease_page=1&lease_sort=repeated&lease_direction={{ lease_reverse_direction if lease_sort == 'repeated' else 'desc' }}">重复 {{ 'v' if lease_sort == 'repeated' and lease_direction == 'desc' else '^' if lease_sort == 'repeated' else '' }}</a></th>
+          <th><a class="sort-link {{ 'active' if lease_sort == 'created_at' else '' }}" href="?lease_page=1&lease_sort=created_at&lease_direction={{ lease_reverse_direction if lease_sort == 'created_at' else 'desc' }}">时间 {{ 'v' if lease_sort == 'created_at' and lease_direction == 'desc' else '^' if lease_sort == 'created_at' else '' }}</a></th>
+        </tr>
       </thead>
       <tbody>
         {% for lease in leases %}
@@ -78,6 +88,17 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+  <div class="pagination">
+    <a class="button secondary {{ 'disabled' if lease_page <= 1 else '' }}" href="?lease_page={{ lease_page - 1 if lease_page > 1 else 1 }}&lease_sort={{ lease_sort }}&lease_direction={{ lease_direction }}">上一页</a>
+    <span>第 {{ lease_page }} / {{ lease_total_pages }} 页</span>
+    <form class="page-jump" method="get">
+      <input type="hidden" name="lease_sort" value="{{ lease_sort }}">
+      <input type="hidden" name="lease_direction" value="{{ lease_direction }}">
+      <input name="lease_page" type="number" min="1" max="{{ lease_total_pages }}" value="{{ lease_page }}">
+      <button class="secondary" type="submit">跳转</button>
+    </form>
+    <a class="button secondary {{ 'disabled' if lease_page >= lease_total_pages else '' }}" href="?lease_page={{ lease_page + 1 if lease_page < lease_total_pages else lease_total_pages }}&lease_sort={{ lease_sort }}&lease_direction={{ lease_direction }}">下一页</a>
   </div>
 </section>
 {% endblock %}

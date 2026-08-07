@@ -324,18 +324,29 @@ class Database:
             "texts": [str(item["text"]) for item in selected],
         }
 
-    def recent_leases(self, limit: int = 50) -> list[dict[str, Any]]:
+    def recent_leases(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        sort: str = "created_at",
+        direction: str = "desc",
+    ) -> list[dict[str, Any]]:
+        order_by = lease_order_by(sort, direction)
         rows = self.conn.execute(
-            """
+            f"""
             SELECT id, library_id, client_id, task_id, requested_count, returned_count,
                    repeated, item_ids, created_at
             FROM text_leases
-            ORDER BY id DESC
-            LIMIT ?
+            ORDER BY {order_by}
+            LIMIT ? OFFSET ?
             """,
-            (min(max(int(limit), 1), 200),),
+            (min(max(int(limit), 1), 200), max(int(offset), 0)),
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def count_leases(self) -> int:
+        row = self.conn.execute("SELECT COUNT(*) AS n FROM text_leases").fetchone()
+        return int(row["n"])
 
 
 def clean_library_id(value: str | None) -> str:
@@ -367,6 +378,18 @@ def item_order_by(sort: str, direction: str) -> str:
     sql_direction = "DESC" if direction == "desc" else "ASC"
     if column == "last_used_at":
         return f"last_used_at IS NULL ASC, last_used_at {sql_direction}, id DESC"
+    return f"{column} {sql_direction}, id DESC"
+
+
+def lease_order_by(sort: str, direction: str) -> str:
+    columns = {
+        "requested_count": "requested_count",
+        "returned_count": "returned_count",
+        "repeated": "repeated",
+        "created_at": "created_at",
+    }
+    column = columns.get(sort, "created_at")
+    sql_direction = "ASC" if direction == "asc" else "DESC"
     return f"{column} {sql_direction}, id DESC"
 
 

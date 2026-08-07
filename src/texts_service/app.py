@@ -112,15 +112,38 @@ def logout() -> RedirectResponse:
 
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request) -> HTMLResponse:
+def dashboard(
+    request: Request,
+    lease_page: int = 1,
+    lease_sort: str = "created_at",
+    lease_direction: str = "desc",
+) -> HTMLResponse:
     require_admin_page(request)
     db = database()
+    lease_page_size = 30
+    lease_count = db.count_leases()
+    lease_total_pages = max(math.ceil(lease_count / lease_page_size), 1)
+    lease_page = min(max(int(lease_page), 1), lease_total_pages)
+    lease_sort = lease_sort if lease_sort in {"requested_count", "returned_count", "repeated", "created_at"} else "created_at"
+    lease_direction = "asc" if lease_direction == "asc" else "desc"
+    lease_offset = (lease_page - 1) * lease_page_size
     return templates.TemplateResponse(
         "dashboard.html",
         page_context(
             request,
             libraries=db.list_libraries(),
-            leases=db.recent_leases(20),
+            leases=db.recent_leases(
+                lease_page_size,
+                offset=lease_offset,
+                sort=lease_sort,
+                direction=lease_direction,
+            ),
+            lease_page=lease_page,
+            lease_page_size=lease_page_size,
+            lease_total_pages=lease_total_pages,
+            lease_count=lease_count,
+            lease_sort=lease_sort,
+            lease_direction=lease_direction,
             database_path=settings()["database_path"],
         ),
     )
