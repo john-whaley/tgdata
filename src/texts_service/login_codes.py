@@ -77,6 +77,7 @@ class BotSettings:
         self._lock = threading.Lock()
         self.push_mode = "remind"
         self.chat_id = default_chat_id.strip()
+        self.token = ""
         self._load()
 
     def _load(self) -> None:
@@ -88,12 +89,14 @@ class BotSettings:
             self.push_mode = data["push_mode"]
         if not self.chat_id and data.get("chat_id"):
             self.chat_id = str(data["chat_id"])
+        if data.get("token"):
+            self.token = str(data["token"])
 
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text(
-                json.dumps({"push_mode": self.push_mode, "chat_id": self.chat_id}),
+                json.dumps({"push_mode": self.push_mode, "chat_id": self.chat_id, "token": self.token}),
                 encoding="utf-8",
             )
         except OSError:
@@ -106,6 +109,13 @@ class BotSettings:
             self.push_mode = mode
             self._save()
         return self.push_mode
+
+    def set_token(self, token: str) -> None:
+        with self._lock:
+            self.token = token.strip()
+            if not self.token:
+                self.chat_id = ""
+            self._save()
 
     def bind_chat(self, chat_id: str) -> None:
         with self._lock:

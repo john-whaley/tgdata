@@ -64,7 +64,11 @@ def bot_settings() -> BotSettings:
     )
 
 
-app = FastAPI(title="Texts Service", version="1.1.0")
+def effective_bot_token() -> str:
+    return bot_settings().token or settings()["telegram_bot_token"]
+
+
+app = FastAPI(title="Texts Service", version="1.2.0")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
@@ -104,7 +108,7 @@ def page_context(request: Request, **extra: Any) -> dict[str, Any]:
 @app.on_event("startup")
 def on_startup() -> None:
     database()
-    start_bind_poller(settings()["telegram_bot_token"], bot_settings())
+    start_bind_poller(effective_bot_token(), bot_settings())
 
 
 @app.get("/health")
@@ -324,7 +328,7 @@ def login_codes_page(request: Request) -> HTMLResponse:
             request,
             push_mode=bot.push_mode,
             bot_bound=bool(bot.chat_id),
-            bot_configured=bool(settings()["telegram_bot_token"]),
+            bot_configured=bool(effective_bot_token()),
         ),
     )
 
@@ -364,5 +368,13 @@ def api_login_code_report(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid token")
     source = payload.source.strip() or "unknown"
     login_code_store.add(payload.code, source)
-    push_code_async(settings()["telegram_bot_token"], bot_settings(), payload.code, source)
+    push_code_async(effective_bot_token(), bot_settings(), payload.code, source)
     return {"ok": True, "ttl_seconds": login_code_store.ttl}
+
+
+@app.post("/login-codes/bot-token")
+def set_bot_token(request: Request, token: Annotated[str, Form()]) -> RedirectResponse:
+    require_admin_page(request)
+    bot_settings().set_token(token)
+    start_bind_poller(effective_bot_token(), bot_settings())
+    return RedirectResponse("/login-codes", status_code=303)

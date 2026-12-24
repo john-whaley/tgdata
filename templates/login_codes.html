@@ -1,35 +1,61 @@
 {% extends "layout.html" %}
 {% block content %}
-<section class="hero">
+<section class="code-hero">
   <div>
     <p class="eyebrow">Login Codes</p>
     <h1>登录验证码</h1>
     <p>小号收到验证码后自动上报，只在内存保留 5 分钟，不存数据库，过期自动消失。</p>
   </div>
-  <div class="hero-meta">
-    <span>保留时长</span>
-    <strong>5 分钟 · 内存</strong>
-    <span>Bot 推送</span>
-    <strong id="bot-status">{% if bot_bound %}已绑定{% elif bot_configured %}未绑定，给 bot 发 /start{% else %}未配置 token{% endif %}</strong>
+  <div class="code-hero-stats">
+    <div><span>当前有效</span><strong id="stat-count">0</strong></div>
+    <div><span>保留时长</span><strong>5 分钟</strong></div>
+    <div><span>Bot 推送</span><strong id="bot-status">{% if bot_bound %}已绑定{% elif bot_configured %}待绑定{% else %}未配置{% endif %}</strong></div>
   </div>
 </section>
 
-<section class="section-block">
-  <div class="section-title">
-    <h2>最近验证码</h2>
-    <form method="post" action="/login-codes/push-mode" class="push-mode">
-      <span>推送方式</span>
-      <button type="submit" name="mode" value="remind" class="{% if push_mode != 'remind' %}ghost{% endif %}">只提醒</button>
-      <button type="submit" name="mode" value="code" class="{% if push_mode != 'code' %}ghost{% endif %}">只发码</button>
-      <button type="submit" name="mode" value="off" class="{% if push_mode != 'off' %}ghost{% endif %}">关闭</button>
-    </form>
-  </div>
-  <div id="code-list"></div>
-  <p class="code-note">页面每 3 秒自动刷新，新码置顶标红，倒计时结束自动移除。</p>
-</section>
+<div class="code-layout">
+  <section class="section-block code-main">
+    <div class="section-title">
+      <h2>最近验证码</h2>
+      <span class="code-live"><i></i>实时刷新</span>
+    </div>
+    <div id="code-list"></div>
+    <p class="code-note">新码置顶，倒计时结束自动移除。点复制直接粘贴到登录框。</p>
+  </section>
+
+  <aside class="code-side">
+    <section class="section-block">
+      <h2>推送方式</h2>
+      <p class="side-note">收到验证码时，bot 怎么给你发。</p>
+      <form method="post" action="/login-codes/push-mode" class="segmented">
+        <button type="submit" name="mode" value="remind" class="{% if push_mode == 'remind' %}on{% endif %}">只提醒</button>
+        <button type="submit" name="mode" value="code" class="{% if push_mode == 'code' %}on{% endif %}">只发码</button>
+        <button type="submit" name="mode" value="off" class="{% if push_mode == 'off' %}on{% endif %}">关闭</button>
+      </form>
+      <p class="side-note">{% if push_mode == 'code' %}bot 只发纯数字验证码，不带任何文字。{% elif push_mode == 'off' %}不推送，只能在这里看。{% else %}bot 只提醒哪个号有新码，码本身在这里看。{% endif %}</p>
+    </section>
+
+    <section class="section-block">
+      <h2>Bot 配置</h2>
+      {% if bot_bound %}
+      <p class="side-note"><span class="pill ok">已绑定</span> 推送会发到你给 bot 发 /start 的那个账号。</p>
+      {% elif bot_configured %}
+      <p class="side-note"><span class="pill warn">待绑定</span> 打开你的 bot，点开始或发 <b>/start</b>，绑定后这里会变绿。</p>
+      {% else %}
+      <p class="side-note">在 Telegram 找 <b>@BotFather</b> 发 <b>/newbot</b> 建一个 bot，把它给的 token 粘到下面。</p>
+      {% endif %}
+      <form method="post" action="/login-codes/bot-token" class="token-form">
+        <input type="password" name="token" placeholder="{% if bot_configured %}已保存，输入新 token 可替换{% else %}粘贴 bot token{% endif %}" autocomplete="off">
+        <button type="submit">保存</button>
+      </form>
+      <p class="side-note">token 只存服务器，不回显、不进仓库。清空保存即解除绑定。</p>
+    </section>
+  </aside>
+</div>
 
 <script>
 const listEl = document.getElementById("code-list");
+const statEl = document.getElementById("stat-count");
 let codes = [];
 
 function fmtLeft(s) {
@@ -39,8 +65,13 @@ function fmtLeft(s) {
 function render() {
   const now = Date.now() / 1000;
   codes = codes.filter(c => c.received_at + 300 > now);
+  statEl.textContent = codes.length;
   if (!codes.length) {
-    listEl.innerHTML = '<div class="code-empty">暂无验证码<br><small>在新设备登录小号后，验证码会出现在这里</small></div>';
+    listEl.innerHTML = `<div class="code-empty">
+      <div class="code-empty-icon">◷</div>
+      <strong>暂无验证码</strong>
+      <small>在新设备登录小号后，验证码会出现在这里</small>
+    </div>`;
     return;
   }
   listEl.innerHTML = codes.map((c, i) => {
@@ -48,19 +79,24 @@ function render() {
     const t = new Date(c.received_at * 1000);
     const fresh = i === 0 && now - c.received_at < 60;
     return `<div class="code-card${fresh ? " fresh" : ""}">
-      <div class="code-src"><strong>${c.source}</strong>
-      <small>${t.toLocaleTimeString("zh-CN", {hour12: false})} 收到</small></div>
+      <div class="code-src">
+        <strong>${c.source}</strong>
+        <small>${t.toLocaleTimeString("zh-CN", {hour12: false})} 收到${fresh ? ' · <em>刚刚</em>' : ""}</small>
+      </div>
       <div class="code-value">${c.code}</div>
-      <div class="code-ttl"><b>${fmtLeft(left)}</b><small>后过期</small>
-      <div class="code-bar"><i style="width:${left / 300 * 100}%"></i></div></div>
-      <button type="button" class="ghost copy-btn" data-code="${c.code}">复制</button>
+      <div class="code-ttl">
+        <b>${fmtLeft(left)}</b><small>后过期</small>
+        <div class="code-bar"><i style="width:${left / 300 * 100}%"></i></div>
+      </div>
+      <button type="button" class="copy-btn" data-code="${c.code}">复制</button>
     </div>`;
   }).join("");
   listEl.querySelectorAll(".copy-btn").forEach(btn => {
     btn.onclick = async () => {
       try { await navigator.clipboard.writeText(btn.dataset.code); } catch (e) {}
       btn.textContent = "已复制";
-      setTimeout(() => btn.textContent = "复制", 1200);
+      btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "复制"; btn.classList.remove("done"); }, 1200);
     };
   });
 }
@@ -68,10 +104,7 @@ function render() {
 async function refresh() {
   try {
     const resp = await fetch("/api/login-codes");
-    if (resp.ok) {
-      const data = await resp.json();
-      codes = data.codes || [];
-    }
+    if (resp.ok) codes = (await resp.json()).codes || [];
   } catch (e) {}
   render();
 }
