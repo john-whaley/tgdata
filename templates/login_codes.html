@@ -58,7 +58,14 @@
         <button type="submit">保存</button>
       </div>
     </form>
-    <p class="side-note">token 只存服务器，不回显、不进仓库。推送方式在页面右上角切换：只提醒 / 只发码 / 关闭。</p>
+    <form method="post" action="/login-codes/group-chat" class="modal-form">
+      <label for="group-chat-id">推送到群组（群 ID，留空则推私聊）</label>
+      <input id="group-chat-id" type="text" name="group_chat_id" value="{{ group_chat_id }}" placeholder="-100xxxxxxxxxx" autocomplete="off">
+      <div class="modal-actions">
+        <button type="submit">保存群组</button>
+      </div>
+    </form>
+    <p class="side-note">先把 bot 拉进群。填了群 ID 后提醒/验证码/二次验证都发群里，群成员都能看到。token 只存服务器，不回显、不进仓库。</p>
   </div>
 </div>
 

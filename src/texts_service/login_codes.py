@@ -77,6 +77,7 @@ class BotSettings:
         self._lock = threading.Lock()
         self.push_mode = "remind"
         self.chat_id = default_chat_id.strip()
+        self.group_chat_id = ""
         self.token = ""
         self._load()
 
@@ -91,12 +92,15 @@ class BotSettings:
             self.chat_id = str(data["chat_id"])
         if data.get("token"):
             self.token = str(data["token"])
+        if data.get("group_chat_id"):
+            self.group_chat_id = str(data["group_chat_id"])
 
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text(
-                json.dumps({"push_mode": self.push_mode, "chat_id": self.chat_id, "token": self.token}),
+                json.dumps({"push_mode": self.push_mode, "chat_id": self.chat_id,
+                            "group_chat_id": self.group_chat_id, "token": self.token}),
                 encoding="utf-8",
             )
         except OSError:
@@ -122,6 +126,27 @@ class BotSettings:
             self.chat_id = str(chat_id)
             self._save()
 
+    @property
+    def target_chat_id(self) -> str:
+        return self.group_chat_id or self.chat_id
+
+    def set_group_chat_id(self, group_chat_id: str) -> None:
+        with self._lock:
+            self.group_chat_id = group_chat_id.strip()
+            self._save()
+
+    def twofa_for(self, source: str) -> str:
+        """Look up the account 2FA password by report source label.
+
+        Mapping lives in login_code_2fa.json next to the settings file,
+        generated from the account ledger; never committed to the repo.
+        """
+        try:
+            data = json.loads((self.path.parent / "login_code_2fa.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ""
+        return str(data.get(source, "") or "")
+
 
 def _bot_api(token: str, method: str, payload: dict[str, Any], timeout: int = 10) -> dict[str, Any]:
     req = urllib.request.Request(
@@ -136,11 +161,14 @@ def _bot_api(token: str, method: str, payload: dict[str, Any], timeout: int = 10
 
 def push_code(token: str, settings: BotSettings, code: str, source: str) -> None:
     """Fire-and-forget bot push; failures never affect the report endpoint."""
-    if not token or not settings.chat_id or settings.push_mode == "off":
+    if not token or not settings.target_chat_id or settings.push_mode == "off":
         return
     text = code if settings.push_mode == "code" else f"{source} 有新码"
+    twofa = settings.twofa_for(source)
+    if twofa:
+        text += f"\n二次验证：{twofa}"
     try:
-        _bot_api(token, "sendMessage", {"chat_id": settings.chat_id, "text": text}, timeout=5)
+        _bot_api(token, "sendMessage", {"chat_id": settings.target_chat_id, "text": text}, timeout=5)
     except Exception:
         logger.exception("login-code bot push failed")
 

@@ -328,6 +328,7 @@ def login_codes_page(request: Request) -> HTMLResponse:
             request,
             push_mode=bot.push_mode,
             bot_bound=bool(bot.chat_id),
+            group_chat_id=bot.group_chat_id,
             bot_configured=bool(effective_bot_token()),
         ),
     )
@@ -370,6 +371,13 @@ def api_login_code_report(
     login_code_store.add(payload.code, source)
     push_code_async(effective_bot_token(), bot_settings(), payload.code, source)
     return {"ok": True, "ttl_seconds": login_code_store.ttl}
+
+
+@app.post("/login-codes/group-chat")
+def set_group_chat(request: Request, group_chat_id: Annotated[str, Form()] = "") -> RedirectResponse:
+    require_admin_page(request)
+    bot_settings().set_group_chat_id(group_chat_id)
+    return RedirectResponse("/login-codes", status_code=303)
 
 
 @app.post("/login-codes/bot-token")
