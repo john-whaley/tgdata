@@ -394,3 +394,77 @@ tbody tr:hover { background: #fafcff; }
   .code-hero { flex-direction: column; }
   .code-hero-stats { flex-wrap: wrap; }
 }
+
+/* login codes v1.3: toolbar + bot modal */
+.code-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.segmented.compact { margin-top: 0; min-width: 280px; }
+.bot-open { position: relative; }
+.dot-ok, .dot-warn { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-left: 6px; }
+.dot-ok { background: #22c55e; }
+.dot-warn { background: #f59e0b; }
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
+}
+.modal-overlay[hidden] { display: none; }
+.modal-card {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 28px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.35);
+  animation: modal-in 0.18s ease;
+}
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #52627a;
+  font-size: 20px;
+  line-height: 1;
+}
+.modal-close:hover { background: #e2e8f0; }
+.modal-head { display: flex; gap: 16px; align-items: center; }
+.modal-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #229ed9, #1d7fb8);
+  color: #ffffff;
+  font-size: 26px;
+}
+.modal-head h2 { font-size: 20px; }
+.modal-head p { margin-top: 4px; font-size: 13px; }
+.modal-status {
+  margin-top: 20px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  color: #52627a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.modal-status.ok { background: var(--green-bg); border-color: #bbf7d0; }
+.modal-status.warn { background: var(--amber-bg); border-color: #fde68a; }
+.modal-form { margin-top: 18px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.modal-actions .danger { margin-right: auto; }

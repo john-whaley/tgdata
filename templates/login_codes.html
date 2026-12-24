@@ -13,44 +13,53 @@
   </div>
 </section>
 
-<div class="code-layout">
-  <section class="section-block code-main">
-    <div class="section-title">
-      <h2>最近验证码</h2>
+<section class="section-block code-main">
+  <div class="section-title">
+    <h2>最近验证码</h2>
+    <div class="code-toolbar">
       <span class="code-live"><i></i>实时刷新</span>
-    </div>
-    <div id="code-list"></div>
-    <p class="code-note">新码置顶，倒计时结束自动移除。点复制直接粘贴到登录框。</p>
-  </section>
-
-  <aside class="code-side">
-    <section class="section-block">
-      <h2>推送方式</h2>
-      <p class="side-note">收到验证码时，bot 怎么给你发。</p>
-      <form method="post" action="/login-codes/push-mode" class="segmented">
+      <form method="post" action="/login-codes/push-mode" class="segmented compact">
         <button type="submit" name="mode" value="remind" class="{% if push_mode == 'remind' %}on{% endif %}">只提醒</button>
         <button type="submit" name="mode" value="code" class="{% if push_mode == 'code' %}on{% endif %}">只发码</button>
-        <button type="submit" name="mode" value="off" class="{% if push_mode == 'off' %}on{% endif %}">关闭</button>
+        <button type="submit" name="mode" value="off" class="{% if push_mode == 'off' %}on{% endif %}">关闭推送</button>
       </form>
-      <p class="side-note">{% if push_mode == 'code' %}bot 只发纯数字验证码，不带任何文字。{% elif push_mode == 'off' %}不推送，只能在这里看。{% else %}bot 只提醒哪个号有新码，码本身在这里看。{% endif %}</p>
-    </section>
+      <button type="button" class="ghost bot-open" id="bot-open">
+        Bot 设置{% if bot_bound %} <span class="dot-ok"></span>{% elif bot_configured %} <span class="dot-warn"></span>{% endif %}
+      </button>
+    </div>
+  </div>
+  <div id="code-list"></div>
+  <p class="code-note">新码置顶，倒计时结束自动移除。点复制直接粘贴到登录框。</p>
+</section>
 
-    <section class="section-block">
-      <h2>Bot 配置</h2>
-      {% if bot_bound %}
-      <p class="side-note"><span class="pill ok">已绑定</span> 推送会发到你给 bot 发 /start 的那个账号。</p>
-      {% elif bot_configured %}
-      <p class="side-note"><span class="pill warn">待绑定</span> 打开你的 bot，点开始或发 <b>/start</b>，绑定后这里会变绿。</p>
-      {% else %}
-      <p class="side-note">在 Telegram 找 <b>@BotFather</b> 发 <b>/newbot</b> 建一个 bot，把它给的 token 粘到下面。</p>
-      {% endif %}
-      <form method="post" action="/login-codes/bot-token" class="token-form">
-        <input type="password" name="token" placeholder="{% if bot_configured %}已保存，输入新 token 可替换{% else %}粘贴 bot token{% endif %}" autocomplete="off">
+<div class="modal-overlay" id="bot-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bot-modal-title">
+    <button type="button" class="modal-close" id="bot-close" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div class="modal-icon">✈</div>
+      <div>
+        <h2 id="bot-modal-title">Bot 推送设置</h2>
+        <p>收到验证码时，通过 Telegram bot 通知你。</p>
+      </div>
+    </div>
+    {% if bot_bound %}
+    <div class="modal-status ok"><span class="pill ok">已绑定</span> 推送会发到你给 bot 发 /start 的那个账号。</div>
+    {% elif bot_configured %}
+    <div class="modal-status warn"><span class="pill warn">待绑定</span> 打开你的 bot，点开始或发 <b>/start</b>，绑定后状态会变绿。</div>
+    {% else %}
+    <div class="modal-status"><span class="pill muted">未配置</span> 在 Telegram 找 <b>@BotFather</b> 发 <b>/newbot</b> 建一个 bot，把 token 粘到下面。</div>
+    {% endif %}
+    <form method="post" action="/login-codes/bot-token" class="modal-form">
+      <label for="bot-token">Bot Token</label>
+      <input id="bot-token" type="password" name="token" placeholder="{% if bot_configured %}已保存，输入新 token 可替换{% else %}粘贴 bot token{% endif %}" autocomplete="off">
+      <div class="modal-actions">
+        {% if bot_configured %}<button type="submit" class="danger" onclick="document.getElementById('bot-token').value=''">解除绑定</button>{% endif %}
+        <button type="button" class="ghost" id="bot-cancel">取消</button>
         <button type="submit">保存</button>
-      </form>
-      <p class="side-note">token 只存服务器，不回显、不进仓库。清空保存即解除绑定。</p>
-    </section>
-  </aside>
+      </div>
+    </form>
+    <p class="side-note">token 只存服务器，不回显、不进仓库。推送方式在页面右上角切换：只提醒 / 只发码 / 关闭。</p>
+  </div>
 </div>
 
 <script>
@@ -108,6 +117,15 @@ async function refresh() {
   } catch (e) {}
   render();
 }
+
+const modal = document.getElementById("bot-modal");
+const openModal = () => { modal.hidden = false; document.getElementById("bot-token").focus(); };
+const closeModal = () => { modal.hidden = true; };
+document.getElementById("bot-open").onclick = openModal;
+document.getElementById("bot-close").onclick = closeModal;
+document.getElementById("bot-cancel").onclick = closeModal;
+modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 refresh();
 setInterval(refresh, 3000);
