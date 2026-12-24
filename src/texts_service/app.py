@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from .db import Database, DEFAULT_LIBRARY_ID
+from .login_codes import BotSettings, LoginCodeStore, push_code_async, start_bind_poller
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -27,12 +28,20 @@ class LeaseRequest(BaseModel):
     task_id: str | None = None
 
 
+class LoginCodeReport(BaseModel):
+    code: str = Field(pattern=r"^\d{5,6}$")
+    source: str = Field(default="unknown", max_length=80)
+
+
 @lru_cache(maxsize=1)
 def settings() -> dict[str, str]:
     return {
         "admin_token": os.getenv("ADMIN_TOKEN", "change-me-long-random-token"),
         "database_path": os.getenv("DATABASE_PATH", "data/texts.sqlite3"),
         "app_name": os.getenv("APP_NAME", "Texts Service"),
+        "login_code_report_key": os.getenv("LOGIN_CODE_REPORT_KEY", ""),
+        "telegram_bot_token": os.getenv("TELEGRAM_BOT_TOKEN", ""),
+        "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
     }
 
 
@@ -43,7 +52,19 @@ def database() -> Database:
     return db
 
 
-app = FastAPI(title="Texts Service", version="1.0.0")
+login_code_store = LoginCodeStore()
+
+
+@lru_cache(maxsize=1)
+def bot_settings() -> BotSettings:
+    db_path = Path(settings()["database_path"])
+    return BotSettings(
+        db_path.parent / "login_code_settings.json",
+        default_chat_id=settings()["telegram_chat_id"],
+    )
+
+
+app = FastAPI(title="Texts Service", version="1.1.0")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
@@ -74,6 +95,7 @@ def page_context(request: Request, **extra: Any) -> dict[str, Any]:
         "request": request,
         "app_name": settings()["app_name"],
         "token": token_from_request(request) or "",
+        "login_code_count": login_code_store.count(),
     }
     data.update(extra)
     return data
@@ -82,6 +104,7 @@ def page_context(request: Request, **extra: Any) -> dict[str, Any]:
 @app.on_event("startup")
 def on_startup() -> None:
     database()
+    start_bind_poller(settings()["telegram_bot_token"], bot_settings())
 
 
 @app.get("/health")
@@ -289,3 +312,57 @@ def api_lease(library_id: str, payload: LeaseRequest) -> dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/login-codes", response_class=HTMLResponse)
+def login_codes_page(request: Request) -> HTMLResponse:
+    require_admin_page(request)
+    bot = bot_settings()
+    return templates.TemplateResponse(
+        "login_codes.html",
+        page_context(
+            request,
+            push_mode=bot.push_mode,
+            bot_bound=bool(bot.chat_id),
+            bot_configured=bool(settings()["telegram_bot_token"]),
+        ),
+    )
+
+
+@app.get("/api/login-codes")
+def api_login_codes(request: Request) -> dict[str, Any]:
+    require_admin_page(request)
+    bot = bot_settings()
+    return {
+        "codes": login_code_store.list(),
+        "push_mode": bot.push_mode,
+        "bot_bound": bool(bot.chat_id),
+    }
+
+
+@app.post("/login-codes/push-mode")
+def set_push_mode(request: Request, mode: Annotated[str, Form()]) -> RedirectResponse:
+    require_admin_page(request)
+    try:
+        bot_settings().set_push_mode(mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse("/login-codes", status_code=303)
+
+
+@app.post("/api/login-codes/report")
+def api_login_code_report(
+    payload: LoginCodeReport,
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    expected = settings()["login_code_report_key"]
+    if not expected:
+        raise HTTPException(status_code=503, detail="Login code reporting is not configured")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
+    if authorization.removeprefix("Bearer ").strip() != expected:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid token")
+    source = payload.source.strip() or "unknown"
+    login_code_store.add(payload.code, source)
+    push_code_async(settings()["telegram_bot_token"], bot_settings(), payload.code, source)
+    return {"ok": True, "ttl_seconds": login_code_store.ttl}

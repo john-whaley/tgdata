@@ -1,0 +1,83 @@
+{% extends "layout.html" %}
+{% block content %}
+<section class="hero">
+  <div>
+    <p class="eyebrow">Login Codes</p>
+    <h1>登录验证码</h1>
+    <p>小号收到验证码后自动上报，只在内存保留 5 分钟，不存数据库，过期自动消失。</p>
+  </div>
+  <div class="hero-meta">
+    <span>保留时长</span>
+    <strong>5 分钟 · 内存</strong>
+    <span>Bot 推送</span>
+    <strong id="bot-status">{% if bot_bound %}已绑定{% elif bot_configured %}未绑定，给 bot 发 /start{% else %}未配置 token{% endif %}</strong>
+  </div>
+</section>
+
+<section class="section-block">
+  <div class="section-title">
+    <h2>最近验证码</h2>
+    <form method="post" action="/login-codes/push-mode" class="push-mode">
+      <span>推送方式</span>
+      <button type="submit" name="mode" value="remind" class="{% if push_mode != 'remind' %}ghost{% endif %}">只提醒</button>
+      <button type="submit" name="mode" value="code" class="{% if push_mode != 'code' %}ghost{% endif %}">只发码</button>
+      <button type="submit" name="mode" value="off" class="{% if push_mode != 'off' %}ghost{% endif %}">关闭</button>
+    </form>
+  </div>
+  <div id="code-list"></div>
+  <p class="code-note">页面每 3 秒自动刷新，新码置顶标红，倒计时结束自动移除。</p>
+</section>
+
+<script>
+const listEl = document.getElementById("code-list");
+let codes = [];
+
+function fmtLeft(s) {
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function render() {
+  const now = Date.now() / 1000;
+  codes = codes.filter(c => c.received_at + 300 > now);
+  if (!codes.length) {
+    listEl.innerHTML = '<div class="code-empty">暂无验证码<br><small>在新设备登录小号后，验证码会出现在这里</small></div>';
+    return;
+  }
+  listEl.innerHTML = codes.map((c, i) => {
+    const left = Math.max(0, Math.ceil(c.received_at + 300 - now));
+    const t = new Date(c.received_at * 1000);
+    const fresh = i === 0 && now - c.received_at < 60;
+    return `<div class="code-card${fresh ? " fresh" : ""}">
+      <div class="code-src"><strong>${c.source}</strong>
+      <small>${t.toLocaleTimeString("zh-CN", {hour12: false})} 收到</small></div>
+      <div class="code-value">${c.code}</div>
+      <div class="code-ttl"><b>${fmtLeft(left)}</b><small>后过期</small>
+      <div class="code-bar"><i style="width:${left / 300 * 100}%"></i></div></div>
+      <button type="button" class="ghost copy-btn" data-code="${c.code}">复制</button>
+    </div>`;
+  }).join("");
+  listEl.querySelectorAll(".copy-btn").forEach(btn => {
+    btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.code); } catch (e) {}
+      btn.textContent = "已复制";
+      setTimeout(() => btn.textContent = "复制", 1200);
+    };
+  });
+}
+
+async function refresh() {
+  try {
+    const resp = await fetch("/api/login-codes");
+    if (resp.ok) {
+      const data = await resp.json();
+      codes = data.codes || [];
+    }
+  } catch (e) {}
+  render();
+}
+
+refresh();
+setInterval(refresh, 3000);
+setInterval(render, 1000);
+</script>
+{% endblock %}

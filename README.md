@@ -237,3 +237,16 @@ autosign 后续可以新增类似配置：
 - 本轮 texts 用完后，请求 `/lease` 获取下一轮 texts。
 - 请求成功后，本地缓存这一轮 texts，继续按原来的 `rotate` 发送。
 - 请求失败或中心库繁忙时，复用上一轮 texts，避免任务中断。
+
+## 登录验证码
+
+后台左侧菜单「验证码」：auto-sign 实例监听 Telegram 官方服务号 777000，
+只提取验证码数字上报到 `POST /api/login-codes/report`
+（`Authorization: Bearer <LOGIN_CODE_REPORT_KEY>`，body 为
+`{"code": "483920", "source": "india-1 · auto-sign-d"}`）。
+
+验证码只保存在服务进程内存中 5 分钟，不写入数据库，过期自动消失，
+与文本池完全隔离。可选配置 `TELEGRAM_BOT_TOKEN` 后，收到验证码会通过
+bot 推送（页面上可切换「只提醒 / 只发码 / 关闭」）；首次给 bot 发
+`/start` 即绑定接收账号，绑定信息保存在数据库同目录的
+`login_code_settings.json`。
